@@ -12,14 +12,17 @@
     <p class="price big"><?= $event->price() > 0 ? money($event->price()) : 'Miễn phí' ?></p>
     <p>Đã đăng ký <b><?= $event->registered() ?>/<?= $event->capacity() ?></b> · còn <?= $event->seatsLeft() ?> chỗ</p>
     <p class="desc"><?= nl2br(e($event->description())) ?></p>
-
-    <?php if ($mine): ?>
-      <div class="alert alert-success">Bạn đã đăng ký (<?= e(Tickets::find($mine['pricing'])?->label() ?? $mine['pricing']) ?>, <?= money((int)$mine['price_paid']) ?>).
-        <a href="<?= e(url('/my-events')) ?>">Xem sự kiện của tôi</a></div>
-    <?php elseif ($event->hasStarted()): ?>
+    
+    <?php if ($event->hasStarted()): ?>
       <p class="out">Sự kiện đã diễn ra.</p>
     <?php elseif ($event->isFull()): ?>
       <p class="out">Sự kiện đã hết chỗ.</p>
+    <?php endif; ?>
+    <?php if ($mine): ?>
+      <div class="alert alert-success">Bạn đã đăng ký (<?= e(Tickets::find($mine['pricing'])?->label() ?? $mine['pricing']) ?>, <?= money((int)$mine['price_paid']) ?>).
+        <a href="<?= e(url('/my-events')) ?>">Xem sự kiện của tôi</a></div>
+    <?php elseif ($event->hasStarted() || $event->isFull()): ?>
+      <?php ?> /* không hiện form đăng ký */
     <?php elseif (!Auth::user()): ?>
       <p><a class="btn" href="<?= e(url('/login')) ?>">Đăng nhập để đăng ký</a></p>
     <?php else: ?>
