@@ -75,36 +75,87 @@ final class EventController extends Controller
     // GET /events/{id}/edit
     public function edit(string $id): void
     {
-        // TODO-04a: chỉ admin; tìm sự kiện (404 nếu không có); chặn sửa sự kiện đã diễn ra (guardNotStarted);
-        //           đổ dữ liệu hiện tại vào form (start_at định dạng 'Y-m-d\TH:i'). Xem create() để làm theo.
-        abort(501, 'TODO-04a: EventController@edit');
-    }
+        Auth::requireRole('admin');
+        $event = $this->findOr404($id);
+        $this->guardNotStarted($event);
 
+        $this->form('Sửa sự kiện', '/events/' . $event->id(), $event, [
+            'title'       => $event->title(),
+            'description' => $event->description(),
+            'category'    => $event->category(),
+            'location'    => $event->location(),
+            'start_at'    => $event->startAt()->format('Y-m-d\TH:i'),
+            'capacity'    => $event->capacity(),
+            'price'       => $event->price(),
+            ], []);
+
+    }
+    
     // POST /events/{id}
     public function update(string $id): void
     {
-        // TODO-04b: admin + CSRF; tìm sự kiện; guardNotStarted;
-        //   Event::fromInput($_POST, id cũ, ảnh cũ, số người đã đăng ký) — truyền registered để kiểm tra sức chứa (E05);
-        //   upload ảnh mới (nếu có) → lỗi thì 422; lưu; xoá ảnh cũ SAU khi lưu; flash + redirect 303 /events/{id}.
-        abort(501, 'TODO-04b: EventController@update');
+        Auth::requireRole('admin');
+        Csrf::verify();
+        $old = $this->findOr404($id);
+        $this->guardNotStarted($old);
+        [$event, $errors] = Event::fromInput($_POST, $old->id(), $old->image(), $old->registered());
+        $newImage = null;
+        if (!$errors) {
+            try {
+                $newImage = $this->uploader->save($_FILES['image'] ?? null);
+            } catch (RuntimeException $ex) {
+                $errors['image'] = $ex->getMessage();
+            }
+        }
+        if ($errors) {
+            $this->form('Sửa sự kiện', '/events/' . $old->id(), $old, $_POST, $errors, 422);
+            return;
+        }
+
+        if ($newImage !== null) {
+            $event->setImage($newImage);
+        }
+        $this->events->update($event);
+        if ($newImage !== null) {
+            $this->uploader->delete($old->image()); // chỉ xoá ảnh cũ sau khi DB đã cập nhật
+        }
+        Flash::set('success', 'Đã cập nhật sự kiện #' . $old->id() . '.');
+        $this->redirect('/events/' . $old->id());
     }
 
     // POST /events/{id}/delete
     public function destroy(string $id): void
     {
-        // TODO-04c: admin + CSRF; tìm sự kiện;
-        //   nếu registered() > 0 → Flash lỗi 'Không thể xoá: sự kiện đã có N người đăng ký.' và redirect về /events/{id};
-        //   ngược lại xoá (Model::delete), xoá file ảnh, flash, redirect /events.
-        abort(501, 'TODO-04c: EventController@destroy');
+        Auth::requireRole('admin');
+        Csrf::verify();
+        $event = $this->findOr404($id);
+
+        if ($event->registered() > 0) {
+            Flash::set('error', 'Không thể xoá: sự kiện đã có ' . $event->registered() . ' người đăng ký.');
+            $this->redirect('/events/' . $event->id());
+            return;
+        }
+
+        if ($this->events->delete($event->id())) {
+            $this->uploader->delete($event->image());
+            Flash::set('success', 'Đã xoá "' . $event->title() . '".');
+        }
+        $this->redirect('/events');
     }
 
     // GET /events/{id}/attendees
     public function attendees(string $id): void
     {
-        // TODO-04d: admin; tìm sự kiện; lấy $rows = $this->events->attendees(id);
-        //   doanh thu = tổng cột price_paid (array_sum + array_column); render view 'events/attendees'
-        //   với các biến: title, event, rows, revenue.
-        abort(501, 'TODO-04d: EventController@attendees');
+        Auth::requireRole('admin');
+        $event = $this->findOr404($id);
+        $rows = $this->events->attendees($event->id());
+
+        $this->view('events/attendees', [
+            'title'   => 'Người đăng ký: ' . $event->title(),
+            'event'   => $event,
+            'rows'    => $rows,
+            'revenue' => array_sum(array_column($rows, 'price_paid')),
+        ]);
     }
 
     private function form(string $title, string $action, ?Event $event, array $data, array $errors, int $status = 200): void
@@ -114,7 +165,11 @@ final class EventController extends Controller
 
     private function guardNotStarted(Event $event): void
     {
-        // TODO-04e: nếu sự kiện đã diễn ra → Flash lỗi 'Sự kiện đã diễn ra, không thể sửa.' và redirect /events/{id}.
+        if ($event->startAt() <= new DateTimeImmutable()) {
+            Flash::set('error', 'Sự kiện đã diễn ra, không thể sửa.');
+            $this->redirect('/events/' . $event->id());
+            exit;
+        }
     }
 
     private function findOr404(string $rawId): Event
