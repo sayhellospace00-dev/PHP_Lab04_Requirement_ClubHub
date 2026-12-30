@@ -23,8 +23,13 @@ final class EventModel extends Model
             $where[] = '(e.title LIKE :q OR e.location LIKE :q2)';
             $params[':q'] = $params[':q2'] = '%' . $q . '%';
         }
-        // TODO-03a: lọc theo loại khi $category khác '' (thêm điều kiện + placeholder :cat).
-        // TODO-03b: khi $upcoming = true chỉ lấy sự kiện chưa diễn ra (e.start_at > NOW()).
+        if ($category !== '') {
+            $where[] = 'e.category = :cat';
+            $params[':cat'] = $category;
+        }
+        if ($upcoming) {
+            $where[] = 'e.start_at > NOW()';
+        }
         $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
         $order = (self::SORTS[$sort] ?? self::SORTS['soonest'])[1];
 
@@ -88,8 +93,12 @@ final class EventModel extends Model
     /** Danh sách người đã đăng ký một sự kiện (cho admin). */
     public function attendees(int $eventId): array
     {
-        // TODO-03c: SELECT các lượt đăng ký của sự kiện JOIN users để lấy full_name, username, email.
-        //           Trả về mảng các dòng: r.*, u.username, u.full_name, u.email — sắp xếp theo r.id.
-        return [];
+        $stmt = $this->db->prepare(
+            'SELECT r.*, u.username, u.full_name, u.email
+            FROM registrations r JOIN users u ON u.id = r.user_id
+             WHERE r.event_id = ? ORDER BY r.id'
+        );
+        $stmt->execute([$eventId]);
+        return $stmt->fetchAll();
     }
 }

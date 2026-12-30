@@ -68,9 +68,7 @@ final class Event
             'description' => self::lengthError($description, 10, 2000, 'Mô tả'),
             'category'    => isset(self::CATEGORIES[$category]) ? null : 'Hãy chọn loại sự kiện.',
             'location'    => self::lengthError($location, 3, 150, 'Địa điểm'),
-            // TODO-02a: ngoài định dạng, start_at còn phải ở TƯƠNG LAI (so với new DateTimeImmutable()).
-            //           Sai thì báo: 'Thời gian bắt đầu phải ở tương lai.'
-            'start_at'    => !$dateOk ? 'Ngày giờ không hợp lệ.' : null,
+            'start_at'    => !$dateOk ? 'Ngày giờ không hợp lệ.' : ($startAt <= new DateTimeImmutable() ? 'Thời gian bắt đầu phải ở tương lai.' : null),
             'capacity'    => $capacity === false ? 'Sức chứa phải là số nguyên.' : self::capacityError($capacity, $registered),
             'price'       => $price === false ? 'Giá vé phải là số nguyên.' : self::priceError($price),
         ]);
@@ -95,20 +93,17 @@ final class Event
 
     public function seatsLeft(): int
     {
-        // TODO-02b: số chỗ còn = capacity - registered, không nhỏ hơn 0 (dùng max()).
-        return $this->capacity;
+        return max(0, $this->capacity - $this->registered);
     }
 
     public function isFull(): bool
     {
-        // TODO-02c: hết chỗ khi seatsLeft() bằng 0.
-        return false;
+        return $this->seatsLeft() === 0;
     }
 
     public function hasStarted(?DateTimeImmutable $now = null): bool
     {
-        // TODO-02d: đã diễn ra khi startAt <= thời điểm $now (mặc định là hiện tại).
-        return false;
+        return $this->startAt <= ($now ?? new DateTimeImmutable());
     }
 
     // ---------- setters có kiểm tra ----------
@@ -151,9 +146,8 @@ final class Event
 
     private static function capacityError(int $v, int $registered): ?string
     {
-        // TODO-02e: trả về thông báo lỗi (string) hoặc null nếu hợp lệ.
-        //   - $v ngoài khoảng 1..MAX_CAPACITY   → 'Sức chứa từ 1 đến 1.000 người.'
-        //   - $v nhỏ hơn số người đã đăng ký     → "Sức chứa không được nhỏ hơn số người đã đăng ký ($registered)."
+        if ($v < 1 || $v > self::MAX_CAPACITY) return 'Sức chứa từ 1 đến 1.000 người.';
+        if ($v < $registered) return "Sức chứa không được nhỏ hơn số người đã đăng ký ($registered).";
         return null;
     }
 
